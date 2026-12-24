@@ -30,6 +30,21 @@ router.post('/', authenticateToken, authorizeRoles('SuperAdmin', 'Admin', 'staff
   }
 });
 
+// [เพิ่มใหม่] API สำหรับเพิ่มคำถามในชุดข้อสอบ
+router.post('/:id/questions', authenticateToken, authorizeRoles('SuperAdmin', 'Admin', 'staff'), async (req, res) => {
+  try {
+    const examId = req.params.id;
+    const { question_text, option_a, option_b, option_c, option_d, correct_option, score } = req.body;
+    const [result] = await pool.query(
+      'INSERT INTO questions (exam_id, question_text, option_a, option_b, option_c, option_d, correct_option, score) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [examId, question_text, option_a, option_b, option_c, option_d, correct_option, score || 1]
+    );
+    res.status(201).json({ id: result.insertId, message: 'เพิ่มคำถามสำเร็จ' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.get('/:id/questions', authenticateToken, async (req, res) => {
   try {
     const examId = req.params.id;
@@ -88,6 +103,22 @@ router.get('/history/me', authenticateToken, async (req, res) => {
        WHERE a.user_id = ?
        ORDER BY a.submitted_at DESC`,
       [req.user.id]
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// [เพิ่มใหม่] API สำหรับดูคะแนนผู้เข้าสอบทั้งหมด (เฉพาะ Admin / SuperAdmin / staff)
+router.get('/history/all', authenticateToken, authorizeRoles('SuperAdmin', 'Admin', 'staff'), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT a.*, e.title AS exam_title, u.username, u.full_name
+       FROM exam_attempts a
+       JOIN exams e ON a.exam_id = e.id
+       JOIN users u ON a.user_id = u.id
+       ORDER BY a.submitted_at DESC`
     );
     res.json(rows);
   } catch (err) {
